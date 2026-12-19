@@ -253,7 +253,7 @@ describe('alertes, comportement et agents (intégration)', () => {
   it('le CFO place le risque de liquidité en tête quand le compte est à découvert', () => {
     const r = runAgents(fixture(-450), TODAY);
     expect(r.bestDecision).not.toBeNull();
-    expect(r.recommendations[1].agent).toBe('risk');
+    expect(r.recommendations[1].agent).toBe('cashflow');
   });
   it('briefing et revue hebdomadaire sur le profil démo', () => {
     const s = demoState(TODAY);

@@ -49,6 +49,15 @@ export interface Profile {
   /** Cible du fonds de sécurité, en mois de dépenses essentielles. */
   emergencyFundMonths: number;
   isDemo: boolean;
+  /** Fonds de sécurité minimal à protéger (centimes), ex. 5 000 €. */
+  safetyFund: Cents;
+  /** Date clé à préparer (ex. livraison immobilière). */
+  deliveryDate: ISODate | null;
+  /**
+   * Anti-contournement : tant que les dépenses des comptes secondaires (Revolut, Sumeria…) ne sont pas importées,
+   * l'argent viré vers ces comptes est compté comme dépensé.
+   */
+  countTransfersAsSpending: boolean;
 }
 
 export type AccountType = 'checking' | 'savings' | 'investment' | 'other';
@@ -115,7 +124,11 @@ export interface Transaction {
   label: string;
   category: Category;
   accountId: string;
-  source: 'manual' | 'csv' | 'firewall';
+  source: 'manual' | 'csv' | 'firewall' | 'shortcut';
+  /** Heure locale Europe/Paris 'HH:MM' si connue. */
+  time?: string;
+  /** Identifiant technique anti-doublon (empreinte de la source). */
+  extId?: string;
 }
 
 export interface Asset {
@@ -157,6 +170,34 @@ export interface DecisionLogEntry {
   ruleIds: string[];
   overridden: boolean;
   justification?: string;
+  /** Statut du Firewall V2 (contrôle hebdomadaire). */
+  status2?: GuardStatus;
+  merchant?: string;
+}
+
+export type GuardStatus = 'APPROVED' | 'WARNING' | 'BLOCKED' | 'CRITICAL';
+
+/** Cycle budgétaire hebdomadaire : lundi 07:00 → lundi suivant 07:00 (Europe/Paris), rapport le dimanche à 23:55. */
+export interface WeeklyCycle {
+  /** Date du lundi d'ouverture. */
+  weekId: ISODate;
+  /** Enveloppe figée à l'ouverture : elle peut baisser, jamais augmenter. */
+  envelope: Cents;
+  computedAt: string;
+  netWorthStart: Cents;
+  basis: string[];
+}
+
+export interface Derogation {
+  id: string;
+  createdAt: string;
+  /** Fin du délai de réflexion. */
+  readyAt: string;
+  amount: Cents;
+  merchant: string;
+  category: Category;
+  justification: string;
+  status: 'pending' | 'confirmed' | 'cancelled';
 }
 
 export interface AuditEntry {
@@ -203,6 +244,8 @@ export interface FinancialState {
   reminderSettings: ReminderSettings;
   /** Rappels automatiques déjà traités (identifiants). */
   dismissedReminders: string[];
+  weeklyCycles: WeeklyCycle[];
+  derogations: Derogation[];
   profile: Profile;
   accounts: Account[];
   incomes: Income[];

@@ -80,3 +80,13 @@ export function todayISO(): ISODate {
   const d = new Date();
   return toISO(new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())));
 }
+
+/** Date et heure actuelles dans le fuseau Europe/Paris (indépendant du fuseau de l'appareil). */
+export function parisNow(d: Date = new Date()): { date: ISODate; time: string } {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(d);
+  const g = (t: string) => parts.find((x) => x.type === t)?.value ?? '00';
+  return { date: `${g('year')}-${g('month')}-${g('day')}`, time: `${g('hour')}:${g('minute')}` };
+}
+
+/** 0 = lundi … 6 = dimanche. */
+export const weekday = (d: ISODate) => (parseISO(d).getUTCDay() + 6) % 7;

@@ -10,13 +10,22 @@ import { Advisor, Behavioral, Reports } from './pages/Insights';
 import { Onboarding, Settings } from './pages/Settings';
 import { Reminders } from './pages/Reminders';
 import { badgeCount } from '../engine/reminders';
+import { Control } from './pages/Control';
+import { TransactionsPage } from './pages/Transactions';
+import { WeeklyReportPage } from './pages/WeeklyReport';
+import { LockScreen } from './pages/Lock';
+import { computeWeeklyEnvelope, cycleIdOf, weekStatus } from '../engine/weekly';
+import { netWorth } from '../engine/wealth';
 
-export type Page = 'command' | 'firewall' | 'budget' | 'cashflow' | 'debt' | 'wealth' | 'twin' | 'advisor' | 'roadmap' | 'behavior' | 'reports' | 'reminders' | 'settings';
+export type Page = 'control' | 'transactions' | 'weekreport' | 'command' | 'firewall' | 'budget' | 'cashflow' | 'debt' | 'wealth' | 'twin' | 'advisor' | 'roadmap' | 'behavior' | 'reports' | 'reminders' | 'settings';
 
 const NAV: { id: Page; label: string; icon: string; mobile?: boolean }[] = [
-  { id: 'command', label: 'Command Center', icon: '◎', mobile: true },
-  { id: 'firewall', label: 'Expense Firewall', icon: '⛨', mobile: true },
-  { id: 'budget', label: 'Daily Budget', icon: '◔', mobile: true },
+  { id: 'control', label: 'Contrôle hebdo', icon: '⛊', mobile: true },
+  { id: 'transactions', label: 'Transactions', icon: '≡', mobile: true },
+  { id: 'weekreport', label: 'Bilan hebdo', icon: '▦', mobile: true },
+  { id: 'command', label: 'Command Center', icon: '◎' },
+  { id: 'firewall', label: 'Expense Firewall (détaillé)', icon: '⛨' },
+  { id: 'budget', label: 'Daily Budget', icon: '◔' },
   { id: 'cashflow', label: 'Cash Flow', icon: '⇄' },
   { id: 'debt', label: 'Dettes', icon: '▼' },
   { id: 'wealth', label: 'Patrimoine', icon: '▲' },
@@ -30,15 +39,28 @@ const NAV: { id: Page; label: string; icon: string; mobile?: boolean }[] = [
 ];
 
 export function App() {
-  const { state, today } = useStore();
-  const [page, setPage] = useState<Page>('command');
+  const { state, today, now, locked, vaultEnabled, lock, update } = useStore();
+  const [page, setPage] = useState<Page>('control');
   const [menu, setMenu] = useState(false);
-  const count = useMemo(() => (state ? badgeCount(state, today) : 0), [state, today]);
+  const count = useMemo(() => {
+    if (!state) return 0;
+    const w = weekStatus(state, now);
+    const readyDerog = state.derogations.filter((d) => d.status === 'pending' && Date.parse(d.readyAt) <= Date.now()).length;
+    return badgeCount(state, today) + (w.level === 90 || w.level === 100 || w.level === 'over' ? 1 : 0) + readyDerog;
+  }, [state, today, now]);
+  // Ouverture du cycle hebdomadaire : l'enveloppe est figée à la première ouverture de la semaine (lundi 07:00 Paris).
+  const weekId = cycleIdOf(now.date, now.time);
+  useEffect(() => {
+    if (!state || state.weeklyCycles.some((c) => c.weekId === weekId)) return;
+    const comp = computeWeeklyEnvelope(state, weekId, now.date);
+    update('cycle.open', (s) => (s.weeklyCycles.some((c) => c.weekId === weekId) ? s : { ...s, weeklyCycles: [{ weekId, envelope: comp.amount, computedAt: new Date().toISOString(), netWorthStart: netWorth(s).net, basis: comp.basis }, ...s.weeklyCycles].slice(0, 104) }), `Semaine du ${weekId} : enveloppe ${comp.amount / 100} €`);
+  }, [state, weekId, now.date, update]);
   useEffect(() => {
     // Pastille sur l'icône de l'app installée (iOS 16.4+, si l'autorisation de notifications est accordée).
     const n = navigator as Navigator & { setAppBadge?: (n: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
     (count > 0 ? n.setAppBadge?.(count) : n.clearAppBadge?.())?.catch(() => {});
   }, [count]);
+  if (locked) return <LockScreen />;
   if (!state) return <Onboarding />;
   const go = (p: Page) => {
     setPage(p);
@@ -79,6 +101,11 @@ export function App() {
           </div>
           <div className="flex items-center gap-3">
             <span className="hidden text-xs text-ink-400 sm:inline">{state.profile.displayName}</span>
+            {vaultEnabled && (
+              <button onClick={lock} aria-label="Verrouiller" className="rounded-md border border-ink-700 px-2 py-1 text-sm">
+                🔒
+              </button>
+            )}
             <button onClick={() => go('reminders')} aria-label={`Rappels : ${count}`} className="relative rounded-md border border-ink-700 px-2 py-1 text-sm">
               ◷
               {count > 0 && <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-semibold text-white">{count}</span>}
@@ -87,6 +114,9 @@ export function App() {
         </header>
         {state.profile.isDemo && <div className="border-b border-amber-500/30 bg-amber-500/10 px-6 py-1.5 text-center text-xs text-amber-200">Profil de démonstration : toutes les données sont fictives.</div>}
         <div className="mx-auto max-w-7xl p-4 sm:p-6">
+          {page === 'control' && <Control go={go} />}
+          {page === 'transactions' && <TransactionsPage />}
+          {page === 'weekreport' && <WeeklyReportPage />}
           {page === 'command' && <CommandCenter go={go} />}
           {page === 'firewall' && <Firewall />}
           {page === 'budget' && <DailyBudget />}

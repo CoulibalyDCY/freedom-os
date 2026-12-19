@@ -4,6 +4,12 @@ Système personnel de gouvernance financière : **décider où va l'argent avant
 
 > Every euro has a mission. Every decision has a consequence. Financial freedom is engineered.
 
+## Firewall V2 (contrôle avant dépense)
+
+Écran d'accueil « Contrôle hebdo » : enveloppe de la semaine (lundi 07:00 → lundi 07:00, Europe/Paris), budget restant, maximum du jour, bouton **« Puis-je me permettre cet achat ? »** (APPROVED / WARNING / BLOCKED / CRITICAL), prédictions et alertes. Saisie rapide, Raccourci Apple Pay, CSV LCL / Revolut / PayPal avec anti-doublon, rapport hebdomadaire, chiffrement local par code. Détails, formules, limites et architecture cible : [docs/03-FIREWALL-V2.md](docs/03-FIREWALL-V2.md).
+
+Les refus sont consultatifs : aucune banque n'est connectée et aucun paiement n'est réellement bloqué.
+
 ## Démarrer
 ```bash
 npm install

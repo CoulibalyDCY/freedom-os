@@ -77,7 +77,9 @@ export function autoReminders(s: FinancialState, today: ISODate, days = 14): Rem
 
   if (cfg.weeklyReview) {
     const d = nextSunday(today);
-    if (d <= horizon) out.push({ id: `weekly:${d}`, date: d, time: '18:00', title: 'Bilan hebdomadaire et export', note: 'Ouvrez AI Advisor pour le bilan, puis Réglages → Exporter (JSON) pour sauvegarder vos données.', source: 'auto', kind: 'weekly', overdue: false });
+    if (d <= horizon) out.push({ id: `weekly:${d}`, date: d, time: '23:55', title: 'Rapport hebdomadaire', note: 'Clôture du cycle : ouvrez « Bilan » pour le rapport de la semaine, puis Réglages → Exporter (JSON) pour sauvegarder.', source: 'auto', kind: 'weekly', overdue: false });
+    const m = addDays(d, 1);
+    if (m <= horizon) out.push({ id: `cycle:${m}`, date: m, time: '07:00', title: 'Nouveau cycle budgétaire', note: 'Ouvrez Freedom OS : votre enveloppe de la semaine est calculée.', source: 'auto', kind: 'weekly', overdue: false });
   }
 
   if (cfg.overdraftRisk) {
@@ -178,7 +180,10 @@ export function calendarEvents(s: FinancialState, today: ISODate): IcsEvent[] {
     }
   }
 
-  if (cfg.weeklyReview) ev.push({ uid: 'weekly-review', start: nextSunday(today), time: '18:00', title: 'Freedom OS : bilan hebdomadaire et export', note: 'AI Advisor → bilan ; Réglages → Exporter (JSON).', rrule: 'FREQ=WEEKLY;BYDAY=SU', alarmBefore: 'PT0M' });
+  if (cfg.weeklyReview) {
+    ev.push({ uid: 'weekly-review', start: nextSunday(today), time: '23:55', title: 'Freedom OS : rapport hebdomadaire', note: 'Bilan → rapport de la semaine ; Réglages → Exporter (JSON).', rrule: 'FREQ=WEEKLY;BYDAY=SU', alarmBefore: 'PT0M' });
+    ev.push({ uid: 'weekly-cycle', start: addDays(nextSunday(today), 1), time: '07:00', title: 'Freedom OS : nouveau cycle budgétaire', note: 'Ouvrez l’app pour découvrir votre enveloppe de la semaine.', rrule: 'FREQ=WEEKLY;BYDAY=MO', alarmBefore: 'PT0M' });
+  }
   if (cfg.morningBriefing) ev.push({ uid: 'morning-briefing', start: addDays(today, 1), time: '08:00', title: 'Freedom OS : briefing du matin', note: 'Ouvrez l’app : budget du jour, échéances, risques.', rrule: 'FREQ=DAILY', alarmBefore: 'PT0M' });
   return ev;
 }

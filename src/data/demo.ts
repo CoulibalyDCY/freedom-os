@@ -18,6 +18,9 @@ export function emptyState(): FinancialState {
       monthlySavingsGoal: eur(0),
       emergencyFundMonths: 3,
       isDemo: false,
+      safetyFund: eur(5000),
+      deliveryDate: null,
+      countTransfersAsSpending: true,
     },
     accounts: [],
     incomes: [],
@@ -32,6 +35,8 @@ export function emptyState(): FinancialState {
     reminders: [],
     reminderSettings: { dueAlerts: true, dueThreshold: eur(50), savingsAfterPayday: true, weeklyReview: true, overdraftRisk: true, morningBriefing: false, hideAmountsInCalendar: false, defaultTime: '09:00' },
     dismissedReminders: [],
+    weeklyCycles: [],
+    derogations: [],
   };
 }
 

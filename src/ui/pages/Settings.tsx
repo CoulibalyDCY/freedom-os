@@ -1,10 +1,9 @@
 import { useRef, useState } from 'react';
 import { migrate, useFS, useStore } from '../store';
-import { Button, CATEGORIES, Card, Field, MoneyInput, Money, cx, inputCls } from '../components';
-import { parseTransactionsCsv, txKey } from '../../engine/csv';
-import type { Category, FinancialState, Mode } from '../../engine/types';
+import { Button, Card, Field, MoneyInput, cx, inputCls } from '../components';
+import type { FinancialState, Mode } from '../../engine/types';
+import { MIN_SECRET_LENGTH } from '../../security/vault';
 import { demoState, emptyState } from '../../data/demo';
-import { formatEUR, uid } from '../../engine/util';
 
 const MODES: [Mode, string, string][] = [
   ['normal', 'Normal', 'Suivi et recommandations.'],
@@ -24,21 +23,8 @@ export function Settings() {
   const { state, update, replace } = useFS();
   const p = state.profile;
   const setP = <K extends keyof typeof p>(k: K, v: (typeof p)[K]) => update(`profile.${String(k)}`, (s) => ({ ...s, profile: { ...s.profile, [k]: v } }), String(v));
-  const file = useRef<HTMLInputElement>(null);
   const json = useRef<HTMLInputElement>(null);
   const [msg, setMsg] = useState('');
-  const [ownNames, setOwnNames] = useState('');
-  const [acc, setAcc] = useState(state.accounts[0]?.id ?? '');
-
-  const importCsv = async (f: File) => {
-    const text = await f.text();
-    const names = ownNames.split(',').map((x) => x.trim()).filter(Boolean);
-    const r = parseTransactionsCsv(text, acc || 'import', names);
-    const existing = new Set(state.transactions.map(txKey));
-    const fresh = r.transactions.filter((t) => !existing.has(txKey(t)));
-    update('import.csv', (s) => ({ ...s, transactions: [...fresh, ...s.transactions].sort((a, b) => (a.date < b.date ? 1 : -1)) }), `${f.name}: ${fresh.length} ajoutées`);
-    setMsg(`${fresh.length} transaction(s) importée(s), ${r.transactions.length - fresh.length} doublon(s), ${r.skipped} ligne(s) ignorée(s). ${r.errors.join(' ')}`);
-  };
 
   const importJson = async (f: File) => {
     try {
@@ -90,6 +76,12 @@ export function Settings() {
             <Field label="Seuil délai de réflexion (€)" hint="Coût annuel à partir duquel un achat non urgent est différé">
               <MoneyInput value={p.coolingOffThreshold} onChange={(v) => setP('coolingOffThreshold', v)} />
             </Field>
+            <Field label="Fonds de sécurité à protéger (€)">
+              <MoneyInput value={p.safetyFund} onChange={(v) => setP('safetyFund', v)} />
+            </Field>
+            <Field label="Date clé (ex. livraison)">
+              <input type="date" className={inputCls} value={p.deliveryDate ?? ''} onChange={(e) => setP('deliveryDate', e.target.value || null)} />
+            </Field>
             <Field label="Délai de réflexion (heures)">
               <input className={inputCls} inputMode="numeric" value={p.coolingOffHours} onChange={(e) => setP('coolingOffHours', Number(e.target.value) || 24)} />
             </Field>
@@ -97,29 +89,7 @@ export function Settings() {
         </Card>
       </div>
 
-      <Card title="Importer des transactions (CSV)" subtitle="Colonnes : date, libellé, montant — ou débit/crédit. Le fichier est lu dans votre navigateur, rien n’est envoyé.">
-        <div className="grid gap-3 md:grid-cols-3">
-          <Field label="Compte">
-            <select className={inputCls} value={acc} onChange={(e) => setAcc(e.target.value)}>
-              {state.accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label="Vos noms (virements internes)" hint="Séparés par des virgules, pour reconnaître les virements vers vos propres comptes">
-            <input className={inputCls} value={ownNames} onChange={(e) => setOwnNames(e.target.value)} placeholder="Prénom Nom, mon compte" />
-          </Field>
-          <div className="flex items-end">
-            <input ref={file} type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => e.target.files?.[0] && importCsv(e.target.files[0])} />
-            <Button onClick={() => file.current?.click()}>Choisir un fichier CSV</Button>
-          </div>
-        </div>
-        {msg && <p className="mt-3 text-sm text-ink-200">{msg}</p>}
-      </Card>
-
-      <Transactions />
+      <Security />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="Mes données (RGPD)">
@@ -138,7 +108,8 @@ export function Settings() {
               Tout supprimer
             </Button>
           </div>
-          <p className="mt-3 text-[11px] text-ink-400">Stockage : uniquement ce navigateur. Aucun identifiant bancaire n’est demandé ni stocké. Aucune transaction n’est jamais exécutée.</p>
+          {msg && <p className="mt-3 text-sm text-ink-200">{msg}</p>}
+          <p className="mt-3 text-[11px] text-ink-400">L’export JSON n’est pas chiffré : conservez-le dans un endroit sûr (iCloud Drive avec protection avancée, coffre de mots de passe). Stockage : uniquement ce navigateur. Aucun identifiant bancaire n’est demandé ni stocké. Aucune transaction n’est jamais exécutée.</p>
         </Card>
         <Card title="Journal d’audit">
           <ul className="max-h-64 space-y-1 overflow-y-auto font-mono text-[11px] text-ink-400">
@@ -151,68 +122,6 @@ export function Settings() {
         </Card>
       </div>
     </div>
-  );
-}
-
-function Transactions() {
-  const { state, today, update } = useFS();
-  const [amt, setAmt] = useState(0);
-  const [label, setLabel] = useState('');
-  const [cat, setCat] = useState<Category>('alimentation');
-  const [dir, setDir] = useState<'out' | 'in'>('out');
-  const [k, setK] = useState(0);
-  const add = () => {
-    update('tx.add', (s) => ({ ...s, transactions: [{ id: uid('tx'), date: today, amount: dir === 'out' ? -amt : amt, label: label || cat, category: cat, accountId: s.accounts.find((a) => a.type === 'checking')?.id ?? 'manual', source: 'manual' }, ...s.transactions] }), `${formatEUR(amt)} ${cat}`);
-    setAmt(0);
-    setLabel('');
-    setK((x) => x + 1);
-  };
-  return (
-    <Card title="Transactions" subtitle={`${state.transactions.length} enregistrées`}>
-      <div className="mb-4 grid gap-2 sm:grid-cols-5">
-        <select className={inputCls} value={dir} onChange={(e) => setDir(e.target.value as 'out' | 'in')}>
-          <option value="out">Dépense</option>
-          <option value="in">Entrée</option>
-        </select>
-        <MoneyInput key={k} value={amt} onChange={setAmt} />
-        <input className={inputCls} value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Libellé" />
-        <select className={inputCls} value={cat} onChange={(e) => setCat(e.target.value as Category)}>
-          {CATEGORIES.map((c) => (
-            <option key={c}>{c}</option>
-          ))}
-        </select>
-        <Button onClick={add} disabled={amt <= 0}>
-          Ajouter
-        </Button>
-      </div>
-      <div className="max-h-80 overflow-y-auto">
-        <table className="w-full text-sm">
-          <tbody className="divide-y divide-ink-800">
-            {state.transactions.slice(0, 200).map((t) => (
-              <tr key={t.id}>
-                <td className="py-1.5 pr-2 text-ink-400">{t.date}</td>
-                <td className="max-w-[220px] truncate pr-2">{t.label}</td>
-                <td className="pr-2">
-                  <select className="rounded bg-transparent text-xs text-ink-400" value={t.category} onChange={(e) => update('tx.recategorize', (s) => ({ ...s, transactions: s.transactions.map((x) => (x.id === t.id ? { ...x, category: e.target.value as Category } : x)) }), `${t.label} → ${e.target.value}`)}>
-                    {CATEGORIES.map((c) => (
-                      <option key={c}>{c}</option>
-                    ))}
-                  </select>
-                </td>
-                <td className="text-right">
-                  <Money c={t.amount} sign />
-                </td>
-                <td className="w-8 text-right">
-                  <button aria-label="Supprimer" className="text-ink-400 hover:text-rose-400" onClick={() => update('tx.delete', (s) => ({ ...s, transactions: s.transactions.filter((x) => x.id !== t.id) }), t.label)}>
-                    ✕
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </Card>
   );
 }
 
@@ -237,5 +146,53 @@ export function Onboarding() {
       </div>
       <p className="text-[11px] text-ink-400">Freedom OS est un outil de pilotage personnel. Il ne constitue pas un conseil en investissement réglementé.</p>
     </div>
+  );
+}
+
+function Security() {
+  const { vaultEnabled, enableVault, disableVault, lock } = useStore();
+  const [a, setA] = useState('');
+  const [b, setB] = useState('');
+  const [msg, setMsg] = useState('');
+  const strong = a.length >= 12;
+  const enable = async () => {
+    if (a !== b) return setMsg('Les deux saisies diffèrent.');
+    try {
+      await enableVault(a);
+      setA('');
+      setB('');
+      setMsg('Chiffrement activé. Conservez votre code : sans lui, les données sont irrécupérables (gardez une sauvegarde JSON).');
+    } catch (e) {
+      setMsg((e as Error).message);
+    }
+  };
+  return (
+    <Card title="Sécurité" subtitle="Chiffrement des données sur cet appareil (AES-GCM 256 bits, clé dérivée du code par PBKDF2-SHA256, 310 000 itérations)">
+      {vaultEnabled ? (
+        <div className="space-y-2 text-sm">
+          <p className="text-emerald-300">Données chiffrées. Verrouillage automatique après 5 minutes en arrière-plan.</p>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="ghost" onClick={lock}>Verrouiller maintenant</Button>
+            <Button variant="danger" onClick={() => confirm('Désactiver le chiffrement ? Les données seront de nouveau stockées en clair sur cet appareil.') && disableVault()}>Désactiver le chiffrement</Button>
+          </div>
+          <p className="text-[11px] text-ink-400">Pour changer de code : désactivez puis réactivez avec le nouveau code.</p>
+        </div>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Field label="Code ou phrase de passe" hint={`${MIN_SECRET_LENGTH} caractères minimum ; 12 ou plus recommandés.`}>
+            <input type="password" autoComplete="new-password" className={inputCls} value={a} onChange={(e) => setA(e.target.value)} />
+          </Field>
+          <Field label="Confirmation">
+            <input type="password" autoComplete="new-password" className={inputCls} value={b} onChange={(e) => setB(e.target.value)} />
+          </Field>
+          <div className="flex items-end">
+            <Button disabled={a.length < MIN_SECRET_LENGTH} onClick={enable}>Activer le chiffrement</Button>
+          </div>
+          {a && !strong && <p className="text-[11px] text-amber-200 sm:col-span-3">Un code court protège contre un accès rapide au téléphone, mais pas contre une attaque sur une copie des données : préférez une phrase de passe d’au moins 12 caractères.</p>}
+        </div>
+      )}
+      {msg && <p className="mt-2 text-xs text-ink-200">{msg}</p>}
+      <p className="mt-3 text-[11px] text-ink-400">Aucun identifiant bancaire, code PIN, cryptogramme ou numéro de carte n’est demandé ni stocké. Freedom OS ne réalise aucune opération bancaire.</p>
+    </Card>
   );
 }
