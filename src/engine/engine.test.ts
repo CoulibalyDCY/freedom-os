@@ -11,6 +11,7 @@ import { milestoneEtas, monthlySavingsCapacity, netWorth, requiredMonthlyContrib
 import { categorize, parseTransactionsCsv, parseFrenchNumber, txKey } from './csv';
 import { behaviorInsights, computeAlerts } from './alerts';
 import { morningBriefing, runAgents, weeklyReview } from './agents';
+import { autoReminders, badgeCount, buildICS, completeReminder, nextOccurrence } from './reminders';
 
 const TODAY = '2027-01-10';
 
@@ -258,5 +259,67 @@ describe('alertes, comportement et agents (intégration)', () => {
     const s = demoState(TODAY);
     expect(morningBriefing(s, TODAY)[0]).toMatch(/Budget disponible/);
     expect(weeklyReview(s, TODAY).plan.length).toBeGreaterThan(0);
+  });
+});
+
+describe('rappels et calendrier', () => {
+  it('occurrence suivante, y compris fin de mois et 29 février', () => {
+    expect(nextOccurrence('2027-01-31', 'monthly')).toBe('2027-02-28');
+    expect(nextOccurrence('2028-02-29', 'yearly')).toBe('2029-02-28');
+    expect(nextOccurrence('2027-01-10', 'weekly')).toBe('2027-01-17');
+    expect(nextOccurrence('2027-01-10', 'none')).toBeNull();
+  });
+  it('un rappel répétitif fait avance au futur, un rappel unique se désactive', () => {
+    const r = { id: 'r', title: 'x', date: '2026-12-01', time: '09:00', repeat: 'monthly' as const, active: true };
+    expect(completeReminder(r, TODAY).date).toBe('2027-02-01');
+    expect(completeReminder({ ...r, repeat: 'none' }, TODAY).active).toBe(false);
+  });
+  it('rappels automatiques : veille d’échéance, épargne après paie, bilan du dimanche', () => {
+    const s = fixture();
+    const ids = autoReminders(s, TODAY, 20).map((r) => r.id);
+    expect(ids).toContain('due:Loyer:2027-01-15');
+    expect(ids).toContain('save:2027-01-28');
+    expect(ids).toContain('weekly:2027-01-10'); // TODAY est un dimanche
+    expect(autoReminders(s, TODAY, 20).find((r) => r.id === 'due:Loyer:2027-01-15')!.date).toBe('2027-01-14');
+  });
+  it('rappels traités et seuil de montant', () => {
+    const s = fixture();
+    s.dismissedReminders = ['due:Loyer:2027-01-15'];
+    s.reminderSettings.dueThreshold = eur(500);
+    const ids = autoReminders(s, TODAY, 20).map((r) => r.id);
+    expect(ids).not.toContain('due:Loyer:2027-01-15');
+    expect(ids.some((i) => i.startsWith('due:Prêt'))).toBe(false);
+  });
+  it('fin d’échéancier : pas pour une dépense ponctuelle', () => {
+    const s = fixture();
+    s.obligations.push({ id: 'one', label: 'Frais', amount: eur(32), dayOfMonth: 20, category: 'banque', kind: 'fixed', startDate: '2027-01-20', endDate: '2027-01-20', status: 'actual' });
+    s.obligations[1].endDate = '2027-01-20';
+    const ends = autoReminders(s, TODAY, 20).filter((r) => r.kind === 'debt_end').map((r) => r.title);
+    expect(ends).toEqual(['Dernière échéance : Prêt']);
+  });
+  it('alerte de risque de découvert et pastille', () => {
+    const s = fixture(-450);
+    expect(autoReminders(s, TODAY).some((r) => r.kind === 'risk')).toBe(true);
+    expect(badgeCount(s, TODAY)).toBeGreaterThan(0);
+  });
+  it('fichier .ics valide : récurrences, fin, alarmes, échappement, pliage', () => {
+    const s = fixture();
+    s.obligations[1].endDate = '2027-06-20';
+    s.obligations[1].label = 'Prêt; test, long libellé pour vérifier le pliage des lignes au-delà de soixante-quinze octets éèàù';
+    s.reminders = [{ id: 'r1', title: 'Appeler la banque', date: '2027-01-12', time: '10:30', repeat: 'none', active: true }];
+    const ics = buildICS(s, TODAY, { stamp: '20270110T000000Z', appUrl: 'https://example.org/app/' });
+    expect(ics.startsWith('BEGIN:VCALENDAR\r\n')).toBe(true);
+    expect(ics).toContain('RRULE:FREQ=MONTHLY;BYMONTHDAY=20;UNTIL=20270620T235959');
+    expect(ics).toContain('DTSTART:20270112T103000');
+    expect(ics).toContain('TRIGGER:-P1D');
+    expect(ics).toContain('RRULE:FREQ=WEEKLY;BYDAY=SU');
+    expect(ics).toContain('Prêt\\; test\\,');
+    for (const line of ics.split('\r\n')) expect(new TextEncoder().encode(line).length).toBeLessThanOrEqual(75);
+    expect(ics.match(/BEGIN:VEVENT/g)!.length).toBe(ics.match(/END:VEVENT/g)!.length);
+  });
+  it('mode discret : aucun montant dans le calendrier', () => {
+    const s = fixture();
+    s.reminderSettings.hideAmountsInCalendar = true;
+    expect(buildICS(s, TODAY, { stamp: 'x' })).not.toMatch(/€/);
   });
 });

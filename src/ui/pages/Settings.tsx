@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { useFS, useStore } from '../store';
+import { migrate, useFS, useStore } from '../store';
 import { Button, CATEGORIES, Card, Field, MoneyInput, Money, cx, inputCls } from '../components';
 import { parseTransactionsCsv, txKey } from '../../engine/csv';
 import type { Category, FinancialState, Mode } from '../../engine/types';
@@ -44,7 +44,7 @@ export function Settings() {
     try {
       const s = JSON.parse(await f.text()) as FinancialState;
       if (s.version !== 1 || !s.profile) throw new Error();
-      replace({ ...emptyState(), ...s }, 'import.json');
+      replace(migrate(s), 'import.json');
       setMsg('Données restaurées.');
     } catch {
       setMsg('Fichier JSON invalide.');

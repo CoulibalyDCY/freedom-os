@@ -1,6 +1,6 @@
 // Service worker minimal : cache de l'application (aucune donnée financière n'est mise en cache ici,
 // elles restent dans le stockage local du navigateur).
-const CACHE = 'freedom-os-v2';
+const CACHE = 'freedom-os-v3';
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['./', './index.html', './manifest.webmanifest', './icon.svg', './apple-touch-icon.png'])));
   self.skipWaiting();

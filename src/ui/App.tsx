@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useStore } from './store';
 import { cx } from './components';
 import { CommandCenter } from './pages/CommandCenter';
@@ -8,8 +8,10 @@ import { DebtPage } from './pages/Debt';
 import { DigitalTwin, Roadmap, WealthTracker } from './pages/Wealth';
 import { Advisor, Behavioral, Reports } from './pages/Insights';
 import { Onboarding, Settings } from './pages/Settings';
+import { Reminders } from './pages/Reminders';
+import { badgeCount } from '../engine/reminders';
 
-export type Page = 'command' | 'firewall' | 'budget' | 'cashflow' | 'debt' | 'wealth' | 'twin' | 'advisor' | 'roadmap' | 'behavior' | 'reports' | 'settings';
+export type Page = 'command' | 'firewall' | 'budget' | 'cashflow' | 'debt' | 'wealth' | 'twin' | 'advisor' | 'roadmap' | 'behavior' | 'reports' | 'reminders' | 'settings';
 
 const NAV: { id: Page; label: string; icon: string; mobile?: boolean }[] = [
   { id: 'command', label: 'Command Center', icon: '◎', mobile: true },
@@ -23,13 +25,20 @@ const NAV: { id: Page; label: string; icon: string; mobile?: boolean }[] = [
   { id: 'roadmap', label: 'Freedom Roadmap', icon: '➚' },
   { id: 'behavior', label: 'Comportement', icon: '◐' },
   { id: 'reports', label: 'Rapports', icon: '▤' },
+  { id: 'reminders', label: 'Rappels', icon: '◷' },
   { id: 'settings', label: 'Réglages & données', icon: '⚙', mobile: true },
 ];
 
 export function App() {
-  const { state } = useStore();
+  const { state, today } = useStore();
   const [page, setPage] = useState<Page>('command');
   const [menu, setMenu] = useState(false);
+  const count = useMemo(() => (state ? badgeCount(state, today) : 0), [state, today]);
+  useEffect(() => {
+    // Pastille sur l'icône de l'app installée (iOS 16.4+, si l'autorisation de notifications est accordée).
+    const n = navigator as Navigator & { setAppBadge?: (n: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
+    (count > 0 ? n.setAppBadge?.(count) : n.clearAppBadge?.())?.catch(() => {});
+  }, [count]);
   if (!state) return <Onboarding />;
   const go = (p: Page) => {
     setPage(p);
@@ -68,7 +77,13 @@ export function App() {
             </button>
             <h1 className="text-base font-semibold tracking-tight">{current.label}</h1>
           </div>
-          <span className="text-xs text-ink-400">{state.profile.displayName}</span>
+          <div className="flex items-center gap-3">
+            <span className="hidden text-xs text-ink-400 sm:inline">{state.profile.displayName}</span>
+            <button onClick={() => go('reminders')} aria-label={`Rappels : ${count}`} className="relative rounded-md border border-ink-700 px-2 py-1 text-sm">
+              ◷
+              {count > 0 && <span className="absolute -right-1.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-semibold text-white">{count}</span>}
+            </button>
+          </div>
         </header>
         {state.profile.isDemo && <div className="border-b border-amber-500/30 bg-amber-500/10 px-6 py-1.5 text-center text-xs text-amber-200">Profil de démonstration : toutes les données sont fictives.</div>}
         <div className="mx-auto max-w-7xl p-4 sm:p-6">
@@ -83,6 +98,7 @@ export function App() {
           {page === 'roadmap' && <Roadmap />}
           {page === 'behavior' && <Behavioral />}
           {page === 'reports' && <Reports />}
+          {page === 'reminders' && <Reminders />}
           {page === 'settings' && <Settings />}
         </div>
       </main>

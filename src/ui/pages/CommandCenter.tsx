@@ -5,6 +5,7 @@ import { runAgents, morningBriefing } from '../../engine/agents';
 import { projectBalance, lowPoint } from '../../engine/cashflow';
 import { monthsToAge, requiredMonthlyContribution } from '../../engine/wealth';
 import { formatEUR } from '../../engine/util';
+import { upcomingReminders } from '../../engine/reminders';
 import type { Page } from '../App';
 
 export function CommandCenter({ go }: { go: (p: Page) => void }) {
@@ -20,6 +21,7 @@ export function CommandCenter({ go }: { go: (p: Page) => void }) {
   const required = months ? requiredMonthlyContribution(c.netWorth.net, state.profile.targetNetWorth, months) : null;
   const pace = required ? c.capacity / required : null;
   const risks = c.alerts.filter((a) => a.severity !== 'info');
+  const rem = useMemo(() => upcomingReminders(state, today, 2), [state, today]);
 
   return (
     <div className="space-y-4">
@@ -48,6 +50,19 @@ export function CommandCenter({ go }: { go: (p: Page) => void }) {
           <p className="mt-2 text-[11px] text-ink-400">{report.bestDecision?.detail}</p>
         </Card>
       </div>
+
+      {rem.length > 0 && (
+        <Card title="Rappels — aujourd’hui et demain" right={<button onClick={() => go('reminders')} className="text-xs text-emerald-300 hover:underline">Tout voir</button>}>
+          <ul className="space-y-1.5 text-sm">
+            {rem.slice(0, 5).map((r) => (
+              <li key={r.id} className="flex gap-2">
+                <span className={cx('w-20 shrink-0 text-xs', r.date <= today ? 'text-emerald-300' : 'text-ink-400')}>{r.date < today ? 'En retard' : r.date === today ? 'Aujourd’hui' : 'Demain'}</span>
+                <span className="text-ink-200">{r.title}</span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-3">
         <Card title="Trésorerie projetée — 45 jours" subtitle="Hypothèse : dépenses variables lissées sur les enveloppes" className="lg:col-span-2" right={<span className={cx('text-xs', lo.balance < 0 ? 'text-rose-400' : 'text-ink-400')}>Point bas {formatEUR(lo.balance)} le {lo.date}</span>}>

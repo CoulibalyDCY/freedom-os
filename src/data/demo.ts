@@ -29,6 +29,9 @@ export function emptyState(): FinancialState {
     snapshots: [],
     decisions: [],
     audit: [],
+    reminders: [],
+    reminderSettings: { dueAlerts: true, dueThreshold: eur(50), savingsAfterPayday: true, weeklyReview: true, overdraftRisk: true, morningBriefing: false, hideAmountsInCalendar: false, defaultTime: '09:00' },
+    dismissedReminders: [],
   };
 }
 

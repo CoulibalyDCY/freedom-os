@@ -8,12 +8,18 @@ import { todayISO, uid } from '../engine/util';
 
 const KEY = 'freedom-os/state/v1';
 
+/** Complète un état ancien (sans rappels, etc.) avec les valeurs par défaut. */
+export function migrate(s: FinancialState): FinancialState {
+  const e = emptyState();
+  return { ...e, ...s, profile: { ...e.profile, ...s.profile }, reminderSettings: { ...e.reminderSettings, ...(s.reminderSettings ?? {}) }, reminders: s.reminders ?? [], dismissedReminders: s.dismissedReminders ?? [] };
+}
+
 function load(): FinancialState | null {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return null;
     const s = JSON.parse(raw) as FinancialState;
-    return s.version === 1 ? { ...emptyState(), ...s, profile: { ...emptyState().profile, ...s.profile } } : null;
+    return s.version === 1 ? migrate(s) : null;
   } catch {
     return null;
   }

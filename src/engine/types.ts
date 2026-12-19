@@ -166,8 +166,43 @@ export interface AuditEntry {
   detail: string;
 }
 
+export type Repeat = 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly';
+
+export interface Reminder {
+  id: string;
+  title: string;
+  note?: string;
+  /** Prochaine occurrence. */
+  date: ISODate;
+  time: string; // 'HH:MM'
+  repeat: Repeat;
+  active: boolean;
+}
+
+export interface ReminderSettings {
+  /** Rappel la veille des échéances dont le montant atteint ce seuil. */
+  dueAlerts: boolean;
+  dueThreshold: Cents;
+  /** Rappel le lendemain de la paie pour virer l'épargne. */
+  savingsAfterPayday: boolean;
+  /** Bilan hebdomadaire + export des données le dimanche. */
+  weeklyReview: boolean;
+  /** Alerte quand la projection montre un découvert dans les 10 jours. */
+  overdraftRisk: boolean;
+  /** Briefing du matin (calendrier uniquement). */
+  morningBriefing: boolean;
+  /** Ne pas écrire les montants dans le calendrier (synchronisé iCloud). */
+  hideAmountsInCalendar: boolean;
+  /** Heure par défaut des rappels automatiques. */
+  defaultTime: string;
+}
+
 export interface FinancialState {
   version: 1;
+  reminders: Reminder[];
+  reminderSettings: ReminderSettings;
+  /** Rappels automatiques déjà traités (identifiants). */
+  dismissedReminders: string[];
   profile: Profile;
   accounts: Account[];
   incomes: Income[];
