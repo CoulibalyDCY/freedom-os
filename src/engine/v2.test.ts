@@ -200,6 +200,11 @@ describe('Transaction Intelligence', () => {
     s.transactions = [tx({ amount: -1999, label: 'PRLV SEPA PAYPAL EUROPE', category: 'shopping' }), tx({ amount: -1999, label: 'Boutique test', accountId: 'pp', date: '2027-01-10', category: 'shopping' })];
     expect(transactionAlerts(s, MON).some((a) => a.kind === 'duplicate')).toBe(true);
   });
+  it('les arrondis d’épargne répétés ne sont pas des doublons', () => {
+    const s = fixture();
+    s.transactions = [tx({ amount: -10, label: 'Robo portfolio', category: 'epargne' }), tx({ amount: -10, label: 'Robo portfolio', category: 'epargne', date: '2027-01-10' })];
+    expect(transactionAlerts(s, MON).some((a) => a.kind === 'duplicate')).toBe(false);
+  });
   it('nouvel endettement détecté', () => {
     const s = fixture();
     s.transactions = [tx({ amount: eur(1750), label: 'DEBLOCAGE CREDIT INSTANT', category: 'credit' })];

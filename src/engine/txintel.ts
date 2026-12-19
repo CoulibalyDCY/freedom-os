@@ -134,7 +134,7 @@ export function transactionAlerts(s: FinancialState, today: ISODate, days = 30):
       const sameMerchant = normalizeMerchant(a.label) === normalizeMerchant(b.label);
       const crossPaypal = a.accountId !== b.accountId && /paypal/i.test(a.label + b.label);
       if (!sameMerchant && !crossPaypal) continue;
-      if (a.category === 'transfert_interne' && sameMerchant) continue; // virements identiques fréquents et légitimes
+      if (['transfert_interne', 'epargne'].includes(a.category) && sameMerchant) continue; // virements et arrondis d'épargne identiques : fréquents et légitimes
       const key = [a.id, b.id].sort().join('|');
       if (seen.has(key)) continue;
       seen.add(key);
