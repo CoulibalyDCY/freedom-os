@@ -4,6 +4,7 @@ import { Button, Card, Field, MoneyInput, cx, inputCls } from '../components';
 import type { FinancialState, Mode } from '../../engine/types';
 import { MIN_SECRET_LENGTH } from '../../security/vault';
 import { demoState, emptyState } from '../../data/demo';
+import { describeMerge, mergeStates } from '../../engine/merge';
 
 const MODES: [Mode, string, string][] = [
   ['normal', 'Normal', 'Suivi et recommandations.'],
@@ -24,6 +25,7 @@ export function Settings() {
   const p = state.profile;
   const setP = <K extends keyof typeof p>(k: K, v: (typeof p)[K]) => update(`profile.${String(k)}`, (s) => ({ ...s, profile: { ...s.profile, [k]: v } }), String(v));
   const json = useRef<HTMLInputElement>(null);
+  const mergeInput = useRef<HTMLInputElement>(null);
   const [msg, setMsg] = useState('');
 
   const importJson = async (f: File) => {
@@ -32,6 +34,23 @@ export function Settings() {
       if (s.version !== 1 || !s.profile) throw new Error();
       replace(migrate(s), 'import.json');
       setMsg('Données restaurées.');
+    } catch {
+      setMsg('Fichier JSON invalide.');
+    }
+  };
+
+  const mergeJson = async (f: File) => {
+    try {
+      const s = JSON.parse(await f.text()) as FinancialState;
+      if (s.version !== 1 || !s.profile) throw new Error();
+      const { state: merged, report } = mergeStates(state, migrate(s));
+      const summary = describeMerge(report);
+      if (!confirm(`Fusionner « ${f.name} » avec vos données actuelles ?\n\n${summary}\n\nRien ne sera supprimé ni écrasé (seuls les soldes plus récents sont mis à jour).`)) {
+        setMsg('Fusion annulée.');
+        return;
+      }
+      replace(merged, 'import.merge');
+      setMsg('Fusion effectuée :\n' + summary);
     } catch {
       setMsg('Fichier JSON invalide.');
     }
@@ -104,11 +123,16 @@ export function Settings() {
             <Button variant="ghost" onClick={() => json.current?.click()}>
               Restaurer (JSON)
             </Button>
+            <input ref={mergeInput} type="file" accept=".json" className="hidden" onChange={(e) => { if (e.target.files?.[0]) mergeJson(e.target.files[0]); e.target.value = ''; }} />
+            <Button variant="ghost" onClick={() => mergeInput.current?.click()}>
+              Importer et fusionner (JSON)
+            </Button>
             <Button variant="danger" onClick={() => confirm('Supprimer définitivement toutes les données de cet appareil ?') && replace(null, 'delete')}>
               Tout supprimer
             </Button>
           </div>
-          {msg && <p className="mt-3 text-sm text-ink-200">{msg}</p>}
+          {msg && <p className="mt-3 whitespace-pre-line text-sm text-ink-200">{msg}</p>}
+          <p className="mt-2 text-[11px] text-ink-400">« Restaurer » remplace toutes les données. « Importer et fusionner » ajoute seulement ce qui manque (transactions sans doublons, nouveaux comptes, dettes, rappels…) et garde vos réglages.</p>
           <p className="mt-3 text-[11px] text-ink-400">L’export JSON n’est pas chiffré : conservez-le dans un endroit sûr (iCloud Drive avec protection avancée, coffre de mots de passe). Stockage : uniquement ce navigateur. Aucun identifiant bancaire n’est demandé ni stocké. Aucune transaction n’est jamais exécutée.</p>
         </Card>
         <Card title="Journal d’audit">
